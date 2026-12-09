@@ -19,7 +19,7 @@
 #define MAXS 32
 enum { NOME, HOST, PORTA, USU, SENHA, NCAMPOS };
 static const char *ROT[NCAMPOS] = {"Nome", "Servidor", "Porta", "Usuário", "Senha"};
-static const char *DICA[NCAMPOS] = {"ex.: servidor do homelab", "nome ou IP (ex.: 192.168.10.5)", "", "seu usuário no servidor", "opcional: vazio = perguntar ao conectar"};
+static const char *DICA[NCAMPOS] = {"ex.: servidor do homelab", "nome ou IP (ex.: 192.168.0.20)", "", "seu usuário no servidor", "opcional: vazio = perguntar ao conectar"};
 typedef struct { int rdp; char v[NCAMPOS][128]; } Serv;
 static Serv sv[MAXS]; static int ns;
 static Serv ed; static int ed_idx = -1, editando, foco = -1, confirma_excluir;   /* formulário */
