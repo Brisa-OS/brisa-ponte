@@ -1,0 +1,7 @@
+config BR2_PACKAGE_PONTE
+	bool "ponte"
+	depends on BR2_PACKAGE_XORG7
+	select BR2_PACKAGE_XLIB_LIBX11
+	select BR2_PACKAGE_CAIRO
+	help
+	  Ponte: conexões com outros computadores (SSH com terminal e arquivos por SFTP, área remota RDP).
