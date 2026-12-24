@@ -1,0 +1,30 @@
+# ponte — catálogo "en" (texto em português<TAB>tradução). scripts/idioma.py extrair/verificar.
+Nome	Name
+Servidor	Server
+Porta	Port
+Usuário	User
+Senha	Password
+ex.: servidor do homelab	e.g. homelab server
+nome ou IP (ex.: 192.168.0.20)	name or IP (e.g. 192.168.0.20)
+seu usuário no servidor	your user on the server
+opcional: vazio = perguntar ao conectar	optional: empty = ask when connecting
+Não consegui gravar %s	Could not save %s
+Abrindo o terminal em %s...	Opening the terminal on %s...
+Abrindo a área remota de %s (log: /tmp/ponte-rdp.log)	Opening the remote desktop of %s (log: /tmp/ponte-rdp.log)
+Conectando aos arquivos de %s...	Connecting to the files of %s...
+Arquivos de %s abertos no Arquivos (lugar Remoto)	Files of %s opened in Files (Remote place)
+Não conectou	Did not connect
+Próximo	Next
+Confirmar exclusão	Confirm delete
+Excluir	Delete
+Conectar	Connect
+Arquivos	Files
+Terminal	Terminal
+Nenhum servidor salvo. Toque em "Novo servidor".	No saved servers. Tap "New server".
++ Novo servidor	+ New server
+Ponte	Bridge
+Campo com caractere inválido	Field with an invalid character
+Preencha o servidor	Fill in the server
+Porta: só números	Port: numbers only
+Servidor salvo	Server saved
+Servidor excluído	Server deleted
