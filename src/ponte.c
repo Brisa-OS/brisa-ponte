@@ -9,6 +9,9 @@
  * - Formulário nativo: um campo por vez, no alto, acima do teclado virtual (como a VPN); olho na senha;
  *   toque longo nos campos (Copiar/Colar/Selecionar tudo).
  * 1.1 (15/12): textos traduzíveis (idioma.h; docs/19-idiomas.md).
+ * 1.2 (24/12, F6b): texto responsivo (EST_TEXTO_RESPONSIVO: abrevia/"…" em vez de encolher); lista em retrato com os
+ *     botões numa 2ª fileira do cartão; rótulos do formulário crescem com a fonte. Prévia sem X: PONTE_PNG/_W/_H/_TELA
+ *     (lista | form | foco) com PONTE_CONF (outro arquivo de servidores; o /mnt/sd/ponte.conf não é lido nem gravado).
  */
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -17,7 +20,8 @@
 #include "estacao.h"
 #include "idioma.h"
 
-#define CONF "/mnt/sd/ponte.conf"
+#define CONF_PADRAO "/mnt/sd/ponte.conf"
+static const char *CONF = CONF_PADRAO;   /* PONTE_CONF (prévia/teste) troca o arquivo */
 #define MAXS 32
 enum { NOME, HOST, PORTA, USU, SENHA, NCAMPOS };
 static const char *ROT[NCAMPOS] = {N_("Nome"), N_("Servidor"), N_("Porta"), N_("Usuário"), N_("Senha")};
@@ -46,7 +50,7 @@ static void carrega(void) {
     fclose(f);
 }
 static void grava(void) {
-    char tmp[64]; snprintf(tmp, sizeof tmp, "%s.novo", CONF);
+    char tmp[300]; snprintf(tmp, sizeof tmp, "%s.novo", CONF);
     mode_t m = umask(077); FILE *f = fopen(tmp, "w"); umask(m); if (!f) { snprintf(msg, sizeof msg, _("Não consegui gravar %s"), CONF); return; }
     for (int i = 0; i < ns; i++) fprintf(f, "%s\t%s\t%s\t%s\t%s\t%s\n", sv[i].rdp ? "rdp" : "ssh", sv[i].v[NOME], sv[i].v[HOST], sv[i].v[PORTA], sv[i].v[USU], sv[i].v[SENHA]);
     fclose(f); chmod(tmp, 0600); rename(tmp, CONF); sync();
@@ -95,10 +99,13 @@ static void campo(double x, double y, double w, double h, int i) {
     if (i == SENHA && !est_ver_senha) { v[0] = 0; for (size_t k = 0; k < strlen(ed.v[i]) && k < 40; k++) strcat(v, "•"); }
     else snprintf(v, sizeof v, "%s", ed.v[i]);
     if (i == PORTA && !v[0]) snprintf(v, sizeof v, "%s", ed.rdp ? "3389" : "22");
-    if (!v[0]) { est_cor(cr, T.texto2, 0.7); est_texto(cr, DICA[i][0] ? _(DICA[i]) : "", x + 12, y + h / 2 + 6, 14, 0, 0, w - 60); }
+    if (!v[0]) { est_cor(cr, T.texto2, 0.7); est_texto(cr, DICA[i][0] ? _(DICA[i]) : "", x + 12, y + h / 2 + 6, 14, 0, 0, i == SENHA ? w - (est_tem_senhas() ? 2 : 1) * h - 14 : w - 60); }
     else {
         if (foco == i) est_mt_campo(cr, v, NULL, x + 12, y + h / 2 + 6, 16, i == SENHA ? w - 2 * h - 14 : w - 60, y + 8, h - 16);   /* seleção (Selecionar 2.1) */
+        /* campo em edição: só encolhe, como antes ("…" no lugar do cursor confunde; o est_mt_campo usa o mesmo desenho) */
+        int resp = EST_TEXTO_RESPONSIVO; if (foco == i) EST_TEXTO_RESPONSIVO = 0;
         est_cor(cr, T.texto, 1); double lw = est_texto(cr, v, x + 12, y + h / 2 + 6, 16, 0, 0, i == SENHA ? w - 2 * h - 14 : w - 60);
+        EST_TEXTO_RESPONSIVO = resp;
         if (foco == i) { est_cor(cr, T.destaque, 1); cairo_rectangle(cr, x + 14 + lw, y + 10, 2, h - 20); cairo_fill(cr); }
     }
     zona(x, y, w, h, 100 + i);
@@ -115,11 +122,11 @@ static void desenha_form(void) {
         est_botao(cr, 2 * m + bw, 104, bw, 50, _("Salvar"), T.ok, 16); zona(2 * m + bw, 104, bw, 50, 161);
         return;
     }
-    est_cor(cr, T.texto, 1); est_texto(cr, ed_idx >= 0 ? "Editar servidor" : "Novo servidor", m, 28, 16, 1, 0, W);
-    double bw = 110;   /* tipo */
+    double bw = W < 600 ? 90 : 110;   /* tipo (retrato: mais estreitos, o título cabe) */
+    est_cor(cr, T.texto, 1); est_texto(cr, ed_idx >= 0 ? "Editar servidor" : "Novo servidor", m, 28, 16, 1, 0, W - 3 * m - 2 * bw - 8);
     est_botao(cr, W - m - 2 * bw - 8, 8, bw, 36, "SSH", !ed.rdp ? T.destaque : "#8a9bb0", 14); zona(W - m - 2 * bw - 8, 8, bw, 36, 170);
     est_botao(cr, W - m - bw, 8, bw, 36, "RDP", ed.rdp ? T.destaque : "#8a9bb0", 14); zona(W - m - bw, 8, bw, 36, 171);
-    double y = 52, lw = 100;
+    double y = 52, lw = EST_FONTE > 1 ? 100 * EST_FONTE : 100;   /* coluna dos rótulos cresce com o texto (F6b) */
     for (int i = 0; i < NCAMPOS; i++) {
         est_cor(cr, T.texto2, 1); est_texto(cr, _(ROT[i]), m, y + 28, 13, 1, 0, lw - 6);
         campo(m + lw, y, W - 2 * m - lw, 44, i); y += 52;
@@ -130,16 +137,29 @@ static void desenha_form(void) {
     if (ed_idx >= 0) { est_botao(cr, 3 * m + 2 * b3, y + 4, b3, 50, confirma_excluir ? _("Confirmar exclusão") : _("Excluir"), T.perigo, 15); zona(3 * m + 2 * b3, y + 4, b3, 50, 163); }
 }
 static void desenha_lista(void) {
-    double m = 12, y0 = 8 - rolagem, ch = 74;
+    int ret = W < 600;   /* retrato (F6b): botões numa 2ª fileira do cartão, o nome usa a largura toda */
+    double m = 12, y0 = 8 - rolagem, ch = ret ? 132 : 74;
     for (int i = 0; i < ns; i++) {
         double y = y0 + i * (ch + 8); if (y > H - 70 || y + ch < 0) continue;
         Serv *s = &sv[i];
         est_cartao(cr, m, y, W - 2 * m, ch, 0);
         est_cor(cr, s->rdp ? "#c26a12" : "#2e7d32", 1); est_ret(cr, m + 12, y + 18, 54, 36, 8); cairo_fill(cr);
         est_cor(cr, "#ffffff", 1); est_texto(cr, s->rdp ? "RDP" : "SSH", m + 39, y + 42, 14, 1, 1, 50);
-        est_cor(cr, T.texto, 1); est_texto(cr, s->v[NOME][0] ? s->v[NOME] : s->v[HOST], m + 80, y + 30, 16, 1, 0, W - 470);
+        double tw = ret ? W - 2 * m - 80 - 12 : W - 470;
+        est_cor(cr, T.texto, 1); est_texto(cr, s->v[NOME][0] ? s->v[NOME] : s->v[HOST], m + 80, y + 30, 16, 1, 0, tw);
         char sub[300]; snprintf(sub, sizeof sub, "%s%s%s%s%s", s->v[USU], s->v[USU][0] ? "@" : "", s->v[HOST], s->v[PORTA][0] ? ":" : "", s->v[PORTA]);
-        est_cor(cr, T.texto2, 1); est_texto(cr, sub, m + 80, y + 54, 12, 0, 0, W - 470);
+        est_cor(cr, T.texto2, 1); est_texto(cr, sub, m + 80, y + 54, 12, 0, 0, tw);
+        if (ret) {   /* 2ª fileira: [Terminal][Arquivos][⋮] ou [Conectar][⋮], alvos de 50 px */
+            double by = y + 72, x1 = m + 12, xf = W - m - 12 - 52, g = 8;
+            est_botao(cr, xf, by, 52, 50, "⋮", "#5b7894", 18); zona(xf, by, 52, 50, 3000 + i);
+            if (s->rdp) { est_botao(cr, x1, by, xf - g - x1, 50, _("Conectar"), T.ok, 15); zona(x1, by, xf - g - x1, 50, 1000 + i); }
+            else {
+                double bw2 = (xf - g - x1 - g) / 2;
+                est_botao(cr, x1, by, bw2, 50, _("Terminal"), T.ok, 14); zona(x1, by, bw2, 50, 1000 + i);
+                est_botao(cr, x1 + bw2 + g, by, bw2, 50, _("Arquivos"), T.destaque, 14); zona(x1 + bw2 + g, by, bw2, 50, 2000 + i);
+            }
+            continue;
+        }
         double bx = W - m - 12, bw = 116;
         bx -= 52; est_botao(cr, bx, y + 14, 46, 46, "⋮", "#5b7894", 18); zona(bx, y + 14, 46, 46, 3000 + i);
         if (s->rdp) { bx -= 2 * bw + 16; est_botao(cr, bx, y + 14, 2 * bw + 8, 46, _("Conectar"), T.ok, 15); zona(bx, y + 14, 2 * bw + 8, 46, 1000 + i); }
@@ -151,15 +171,16 @@ static void desenha_lista(void) {
     if (!ns) { est_cor(cr, T.texto2, 1); est_texto(cr, _("Nenhum servidor salvo. Toque em \"Novo servidor\"."), W / 2.0, 90, 15, 0, 1, W - 40); }
     rol_max = ns * (ch + 8) - (H - 78); if (rol_max < 0) rol_max = 0;
     est_cor(cr, T.barra, 1); cairo_rectangle(cr, 0, H - 64, W, 64); cairo_fill(cr);
-    est_botao(cr, 12, H - 56, 230, 48, _("+ Novo servidor"), T.destaque, 15); zona(12, H - 56, 230, 48, 10);
-    if (msg[0]) { est_cor(cr, T.barra_txt, 1); est_texto(cr, msg, 256, H - 26, 12, 0, 0, W - 270); }
+    double nb = W < 600 ? 190 : 230;   /* retrato: sobra espaço para a mensagem */
+    est_botao(cr, 12, H - 56, nb, 48, _("+ Novo servidor"), T.destaque, 15); zona(12, H - 56, nb, 48, 10);
+    if (msg[0]) { est_cor(cr, T.barra_txt, 1); est_texto(cr, msg, nb + 26, H - 26, 12, 0, 0, W - nb - 40); }
 }
 static void desenha(void) {
     if (idioma_confere() && d) est_janela_app(d, win, _("Ponte"), "ponte");   /* idioma trocado ao vivo */
     cairo_push_group(cr); zonas_limpa(); tema_carrega(); est_fundo(cr, W, H);
     if (editando) desenha_form(); else desenha_lista();
     est_mt_desenha(cr, W, H);
-    cairo_pop_group_to_source(cr); cairo_paint(cr); cairo_surface_flush(sup); XFlush(d);
+    cairo_pop_group_to_source(cr); cairo_paint(cr); cairo_surface_flush(sup); if (d) XFlush(d);
 }
 
 /* ---- toque ---- */
@@ -203,6 +224,21 @@ static void toque(int z) {
     if (z >= 1000 && z < 1000 + ns) { if (sv[z - 1000].rdp) remoto(&sv[z - 1000]); else terminal(&sv[z - 1000]); }
 }
 int main(void) {
+    EST_TEXTO_RESPONSIVO = 1;   /* F6b (24/12): rótulos com limite abreviam / "…" em vez de encolher sem fim */
+    if (getenv("PONTE_CONF") && *getenv("PONTE_CONF")) CONF = getenv("PONTE_CONF");
+    if (getenv("PONTE_PNG")) {   /* prévia sem X (F6b): PONTE_TELA = lista | form | foco */
+        tema_carrega(); idioma_inicia("ponte");
+        if (getenv("PONTE_W")) W = atoi(getenv("PONTE_W"));
+        if (getenv("PONTE_H")) H = atoi(getenv("PONTE_H"));
+        const char *t = getenv("PONTE_TELA"); t = t ? t : "lista";
+        carrega();
+        if (strcmp(t, "lista")) {   /* formulário com o 1º servidor (o de nome comprido) */
+            if (ns) { ed = sv[0]; ed_idx = 0; } else ed_idx = -1;
+            editando = 1; if (!strcmp(t, "foco")) foco = HOST;
+        } else snprintf(msg, sizeof msg, _("Abrindo a área remota de %s (log: /tmp/ponte-rdp.log)"), ns ? sv[ns - 1].v[HOST] : "?");
+        sup = cairo_image_surface_create(CAIRO_FORMAT_RGB24, W, H); cr = cairo_create(sup);
+        desenha(); cairo_surface_write_to_png(sup, getenv("PONTE_PNG")); return 0;
+    }
     if (!(d = XOpenDisplay(NULL))) return 1;
     tema_carrega();   /* antes de qualquer desenho (lição de 08/12) */
     if (est_ja_aberto(d, "ponte")) return 0;
